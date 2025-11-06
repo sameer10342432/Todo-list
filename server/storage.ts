@@ -35,6 +35,11 @@ export class MemStorage implements IStorage {
       category: insertTask.category || null,
       dueDate: insertTask.dueDate || null,
       order: insertTask.order ?? 0,
+      timeSpent: insertTask.timeSpent ?? 0,
+      estimatedTime: insertTask.estimatedTime || null,
+      pomodoroCount: insertTask.pomodoroCount ?? 0,
+      parentTaskId: insertTask.parentTaskId || null,
+      subtaskOrder: insertTask.subtaskOrder ?? 0,
     };
     this.tasks.set(id, task);
     return task;

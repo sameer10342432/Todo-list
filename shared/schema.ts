@@ -26,6 +26,11 @@ export const tasks = pgTable("tasks", {
   category: text("category"),
   dueDate: timestamp("due_date"),
   order: integer("order").notNull().default(0),
+  timeSpent: integer("time_spent").notNull().default(0),
+  estimatedTime: integer("estimated_time"),
+  pomodoroCount: integer("pomodoro_count").notNull().default(0),
+  parentTaskId: varchar("parent_task_id"),
+  subtaskOrder: integer("subtask_order").notNull().default(0),
 });
 
 export const insertTaskSchema = createInsertSchema(tasks).omit({

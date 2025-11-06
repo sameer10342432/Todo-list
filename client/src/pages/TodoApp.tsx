@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { StatsCard } from "@/components/StatsCard";
@@ -8,23 +8,45 @@ import { TaskInput } from "@/components/TaskInput";
 import { TaskItem, type Task } from "@/components/TaskItem";
 import { EmptyState } from "@/components/EmptyState";
 import { TaskEditDialog } from "@/components/TaskEditDialog";
+import { GamificationPanel } from "@/components/GamificationPanel";
 import { useToast } from "@/hooks/use-toast";
+import { useGamification } from "@/hooks/use-gamification";
 import { queryClient } from "@/lib/queryClient";
 import { fetchTasks, createTask, updateTask, deleteTask } from "@/lib/api";
+import { ACHIEVEMENTS } from "@shared/gamification";
 import {
   CheckCircle2,
   ListTodo,
   TrendingUp,
   Calendar,
+  Trophy,
 } from "lucide-react";
 
 export default function TodoApp() {
   const { toast } = useToast();
+  const { stats: gamificationStats, onTaskCompleted, newAchievements, clearNewAchievements } = useGamification();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  // Show achievement notifications
+  useEffect(() => {
+    if (newAchievements.length > 0) {
+      newAchievements.forEach((achId) => {
+        const achievement = ACHIEVEMENTS.find(a => a.id === achId);
+        if (achievement) {
+          toast({
+            title: `🏆 Achievement Unlocked!`,
+            description: `${achievement.icon} ${achievement.title} - ${achievement.description}`,
+            duration: 5000,
+          });
+        }
+      });
+      clearNewAchievements();
+    }
+  }, [newAchievements, clearNewAchievements, toast]);
 
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["/api/tasks"],
@@ -88,8 +110,18 @@ export default function TodoApp() {
     return Array.from(new Set(cats));
   }, [tasks]);
 
+  const parentTasks = useMemo(() => {
+    return tasks.filter((task) => !task.parentTaskId);
+  }, [tasks]);
+
+  const getSubtasks = (parentId: string) => {
+    return tasks
+      .filter((task) => task.parentTaskId === parentId)
+      .sort((a, b) => a.subtaskOrder - b.subtaskOrder);
+  };
+
   const filteredTasks = useMemo(() => {
-    return tasks.filter((task) => {
+    return parentTasks.filter((task) => {
       const matchesSearch =
         task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         task.description?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -107,7 +139,7 @@ export default function TodoApp() {
 
       return matchesSearch && matchesStatus && matchesPriority && matchesCategory;
     });
-  }, [tasks, searchQuery, statusFilter, priorityFilter, categoryFilter]);
+  }, [parentTasks, searchQuery, statusFilter, priorityFilter, categoryFilter]);
 
   const stats = useMemo(() => {
     const total = tasks.length;
@@ -139,10 +171,19 @@ export default function TodoApp() {
   const handleToggleTask = (id: string) => {
     const task = tasks.find((t) => t.id === id);
     if (task) {
+      const wasCompleted = task.completed;
+      const nowCompleted = !task.completed;
+      
       updateTaskMutation.mutate({
         id,
-        data: { completed: !task.completed },
+        data: { completed: nowCompleted },
       });
+
+      // Award points when task is completed (not when uncompleted)
+      if (!wasCompleted && nowCompleted && !task.parentTaskId) {
+        const totalPomodoros = tasks.reduce((sum, t) => sum + (t.pomodoroCount || 0), 0);
+        onTaskCompleted(task.priority, totalPomodoros);
+      }
     }
   };
 
@@ -160,6 +201,39 @@ export default function TodoApp() {
   };
 
   const handleDeleteTask = (id: string) => {
+    deleteTaskMutation.mutate(id);
+  };
+
+  const handleTimerUpdate = (id: string, timeSpent: number, pomodoroCount: number) => {
+    updateTaskMutation.mutate({
+      id,
+      data: { timeSpent, pomodoroCount },
+    });
+  };
+
+  const handleAddSubtask = (parentTaskId: string, title: string) => {
+    const existingSubtasks = getSubtasks(parentTaskId);
+    createTaskMutation.mutate({
+      title,
+      completed: false,
+      priority: "medium",
+      parentTaskId,
+      subtaskOrder: existingSubtasks.length,
+      order: tasks.length,
+    });
+  };
+
+  const handleToggleSubtask = (id: string) => {
+    const task = tasks.find((t) => t.id === id);
+    if (task) {
+      updateTaskMutation.mutate({
+        id,
+        data: { completed: !task.completed },
+      });
+    }
+  };
+
+  const handleDeleteSubtask = (id: string) => {
     deleteTaskMutation.mutate(id);
   };
 
@@ -190,6 +264,7 @@ export default function TodoApp() {
 
             <div className="flex items-center gap-2">
               <SearchBar value={searchQuery} onChange={setSearchQuery} />
+              <GamificationPanel stats={gamificationStats} />
               <ThemeToggle />
             </div>
           </div>
@@ -259,9 +334,14 @@ export default function TodoApp() {
               <TaskItem
                 key={task.id}
                 task={task}
+                subtasks={getSubtasks(task.id)}
                 onToggle={handleToggleTask}
                 onEdit={setEditingTask}
                 onDelete={handleDeleteTask}
+                onTimerUpdate={handleTimerUpdate}
+                onAddSubtask={handleAddSubtask}
+                onToggleSubtask={handleToggleSubtask}
+                onDeleteSubtask={handleDeleteSubtask}
               />
             ))
           )}

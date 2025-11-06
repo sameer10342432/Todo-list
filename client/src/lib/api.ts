@@ -8,6 +8,11 @@ export interface CreateTaskData {
   dueDate?: Date | null;
   completed?: boolean;
   order?: number;
+  timeSpent?: number;
+  estimatedTime?: number;
+  pomodoroCount?: number;
+  parentTaskId?: string;
+  subtaskOrder?: number;
 }
 
 export interface UpdateTaskData extends Partial<CreateTaskData> {

@@ -4,6 +4,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { PriorityBadge } from "./PriorityBadge";
 import { CategoryBadge } from "./CategoryBadge";
+import { PomodoroTimer } from "./PomodoroTimer";
+import { SubtaskList } from "./SubtaskList";
 import { Pencil, Trash2, Calendar, GripVertical } from "lucide-react";
 import { format, isPast, isToday } from "date-fns";
 
@@ -16,16 +18,36 @@ export interface Task {
   category?: string;
   dueDate?: Date | null;
   order: number;
+  timeSpent: number;
+  estimatedTime?: number | null;
+  pomodoroCount: number;
+  parentTaskId?: string | null;
+  subtaskOrder: number;
 }
 
 interface TaskItemProps {
   task: Task;
+  subtasks?: Task[];
   onToggle: (id: string) => void;
   onEdit: (task: Task) => void;
   onDelete: (id: string) => void;
+  onTimerUpdate: (id: string, timeSpent: number, pomodoroCount: number) => void;
+  onAddSubtask?: (parentTaskId: string, title: string) => void;
+  onToggleSubtask?: (id: string) => void;
+  onDeleteSubtask?: (id: string) => void;
 }
 
-export function TaskItem({ task, onToggle, onEdit, onDelete }: TaskItemProps) {
+export function TaskItem({ 
+  task, 
+  subtasks = [],
+  onToggle, 
+  onEdit, 
+  onDelete, 
+  onTimerUpdate,
+  onAddSubtask,
+  onToggleSubtask,
+  onDeleteSubtask
+}: TaskItemProps) {
   const [showActions, setShowActions] = useState(false);
 
   const getDueDateColor = () => {
@@ -97,6 +119,16 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }: TaskItemProps) {
               </div>
             )}
           </div>
+
+          {onAddSubtask && onToggleSubtask && onDeleteSubtask && (
+            <SubtaskList
+              parentTaskId={task.id}
+              subtasks={subtasks}
+              onAddSubtask={onAddSubtask}
+              onToggleSubtask={onToggleSubtask}
+              onDeleteSubtask={onDeleteSubtask}
+            />
+          )}
         </div>
 
         <div
@@ -104,6 +136,14 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }: TaskItemProps) {
             showActions ? "opacity-100" : "opacity-0 md:opacity-0"
           } md:group-hover:opacity-100`}
         >
+          <PomodoroTimer
+            taskId={task.id}
+            initialTimeSpent={task.timeSpent}
+            pomodoroCount={task.pomodoroCount}
+            onTimeUpdate={(timeSpent, pomodoroCount) => 
+              onTimerUpdate(task.id, timeSpent, pomodoroCount)
+            }
+          />
           <Button
             variant="ghost"
             size="icon"
