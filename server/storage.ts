@@ -1,11 +1,11 @@
-import { type Task, type InsertTask } from "@shared/schema";
+import { type Task, type InsertTask, type UpdateTask } from "@shared/schema";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
   getTasks(): Promise<Task[]>;
   getTask(id: string): Promise<Task | undefined>;
   createTask(task: InsertTask): Promise<Task>;
-  updateTask(id: string, task: Partial<InsertTask>): Promise<Task | undefined>;
+  updateTask(id: string, task: UpdateTask): Promise<Task | undefined>;
   deleteTask(id: string): Promise<boolean>;
 }
 
@@ -40,7 +40,7 @@ export class MemStorage implements IStorage {
     return task;
   }
 
-  async updateTask(id: string, updates: Partial<InsertTask>): Promise<Task | undefined> {
+  async updateTask(id: string, updates: UpdateTask): Promise<Task | undefined> {
     const task = this.tasks.get(id);
     if (!task) return undefined;
 

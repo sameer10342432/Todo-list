@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { StatsCard } from "@/components/StatsCard";
 import { SearchBar } from "@/components/SearchBar";
@@ -7,6 +8,9 @@ import { TaskInput } from "@/components/TaskInput";
 import { TaskItem, type Task } from "@/components/TaskItem";
 import { EmptyState } from "@/components/EmptyState";
 import { TaskEditDialog } from "@/components/TaskEditDialog";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
+import { fetchTasks, createTask, updateTask, deleteTask } from "@/lib/api";
 import {
   CheckCircle2,
   ListTodo,
@@ -15,19 +19,67 @@ import {
 } from "lucide-react";
 
 export default function TodoApp() {
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const stored = localStorage.getItem("tasks");
-    return stored ? JSON.parse(stored) : [];
-  });
+  const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
-  useEffect(() => {
-    localStorage.setItem("tasks", JSON.stringify(tasks));
-  }, [tasks]);
+  const { data: tasks = [], isLoading } = useQuery({
+    queryKey: ["/api/tasks"],
+    queryFn: fetchTasks,
+  });
+
+  const createTaskMutation = useMutation({
+    mutationFn: createTask,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+      toast({
+        title: "Task created",
+        description: "Your task has been added successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create task. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateTaskMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => updateTask(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update task. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: deleteTask,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+      toast({
+        title: "Task deleted",
+        description: "Your task has been removed.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete task. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const categories = useMemo(() => {
     const cats = tasks
@@ -73,37 +125,54 @@ export default function TodoApp() {
     category: string;
     dueDate: Date | null;
   }) => {
-    const newTask: Task = {
-      id: crypto.randomUUID(),
+    createTaskMutation.mutate({
       title: taskData.title,
       description: taskData.description,
-      completed: false,
-      priority: taskData.priority as "high" | "medium" | "low",
+      priority: taskData.priority,
       category: taskData.category,
       dueDate: taskData.dueDate,
+      completed: false,
       order: tasks.length,
-    };
-
-    setTasks([newTask, ...tasks]);
+    });
   };
 
   const handleToggleTask = (id: string) => {
-    setTasks(
-      tasks.map((task) =>
-        task.id === id ? { ...task, completed: !task.completed } : task
-      )
-    );
+    const task = tasks.find((t) => t.id === id);
+    if (task) {
+      updateTaskMutation.mutate({
+        id,
+        data: { completed: !task.completed },
+      });
+    }
   };
 
   const handleEditTask = (updatedTask: Task) => {
-    setTasks(
-      tasks.map((task) => (task.id === updatedTask.id ? updatedTask : task))
-    );
+    updateTaskMutation.mutate({
+      id: updatedTask.id,
+      data: {
+        title: updatedTask.title,
+        description: updatedTask.description,
+        priority: updatedTask.priority,
+        category: updatedTask.category,
+        dueDate: updatedTask.dueDate,
+      },
+    });
   };
 
   const handleDeleteTask = (id: string) => {
-    setTasks(tasks.filter((task) => task.id !== id));
+    deleteTaskMutation.mutate(id);
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading tasks...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">

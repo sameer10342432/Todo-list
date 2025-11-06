@@ -30,7 +30,12 @@ export const tasks = pgTable("tasks", {
 
 export const insertTaskSchema = createInsertSchema(tasks).omit({
   id: true,
+}).extend({
+  dueDate: z.coerce.date().nullable().optional(),
 });
 
+export const updateTaskSchema = insertTaskSchema.partial();
+
 export type InsertTask = z.infer<typeof insertTaskSchema>;
+export type UpdateTask = z.infer<typeof updateTaskSchema>;
 export type Task = typeof tasks.$inferSelect;
